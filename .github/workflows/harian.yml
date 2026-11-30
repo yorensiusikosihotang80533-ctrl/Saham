@@ -31,6 +31,9 @@ jobs:
       - name: Cari pola jam-jaman
         if: always()
         run: python pola.py
+      - name: Cari aktivitas tak biasa
+        if: always()
+        run: python aktivitas.py
       - name: Simpan hasil
         if: always()
         run: |
