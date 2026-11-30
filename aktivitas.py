@@ -144,7 +144,7 @@ terjadi saat harga naik per 5 menit, ini perkiraan, bukan data pembeli sebenarny
 besar, bukan siapa pelakunya, dan bukan rekomendasi beli atau jual.</small></p>
 </body></html>"""
 
-    with open("aktivitas.html", "w", encoding="utf-8") as f:
+    with open("docs/aktivitas.html", "w", encoding="utf-8") as f:
         f.write(halaman)
     print(f"aktivitas.html dibuat, {len(hasil)} saham.")
 
