@@ -42,6 +42,21 @@ def label(rasio, posisi, ubah):
     return "⚪ Campur", "Ramai, tapi arahnya tidak jelas"
 
 
+def pasang_tautan():
+    """Taruh link ke halaman ini di bawah judul index.html (sama seperti rekam.py dan pola.py)."""
+    jalur = "docs/index.html"
+    try:
+        with open(jalur, encoding="utf-8") as fh:
+            isi = fh.read()
+    except FileNotFoundError:
+        return
+    if "aktivitas.html" in isi:
+        return
+    isi = isi.replace("</h1>", "</h1><p><a href='aktivitas.html'>🔎 Lihat aktivitas tak biasa →</a></p>", 1)
+    with open(jalur, "w", encoding="utf-8") as fh:
+        fh.write(isi)
+
+
 def main():
     tiker = [k + ".JK" for k in KODE]
     harian = yf.download(tiker, period="3mo", interval="1d", group_by="ticker",
@@ -146,6 +161,7 @@ besar, bukan siapa pelakunya, dan bukan rekomendasi beli atau jual.</small></p>
 
     with open("docs/aktivitas.html", "w", encoding="utf-8") as f:
         f.write(halaman)
+    pasang_tautan()
     print(f"aktivitas.html dibuat, {len(hasil)} saham.")
 
 
