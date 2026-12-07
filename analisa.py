@@ -215,7 +215,8 @@ def bikin_rencana(df, harga, a):
     rr = (target - masuk) / (masuk - stop) if masuk > stop else 0.0
     return {"demand": demand, "supply": supply, "beli_bawah": beli_bawah, "beli_atas": beli_atas,
             "masuk": float(masuk), "stop": stop, "target": target, "asal_target": asal,
-            "rr": float(max(rr, 0)), "posisi_area": posisi}
+            "rr": float(max(rr, 0)), "posisi_area": posisi,
+            "potensi": float(max((target - masuk) / masuk, 0))}
 
 def hitung_lot(masuk, stop):
     rugi_per_lot = (masuk - stop) * 100
@@ -655,7 +656,7 @@ document.querySelectorAll('#tabel-peringkat th').forEach(function(th,i){
   th.addEventListener('click',function(){
     var rows=Array.prototype.slice.call(document.querySelectorAll('#tabel-peringkat tr.baris'));
     var naik=th.dataset.arah!=='naik'; th.dataset.arah=naik?'naik':'turun';
-    function isi(tr){var t=tr.children[i].textContent.trim();
+    function isi(tr){var v=tr.children[i].dataset.v; if(v!==undefined){return parseFloat(v);} var t=tr.children[i].textContent.trim();
       var x=parseFloat(t.split('.').join('').replace('x',''));return isNaN(x)?t:x;}
     rows.sort(function(a,b){var x=isi(a),y=isi(b);
       if(typeof x==='number'&&typeof y==='number'){return naik?x-y:y-x;}
@@ -755,7 +756,7 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
                      f"<div class='kode'><a href='#{d['kode']}'>{d['kode']}</a></div>"
                      f"<small>{e(d['f']['nama'])}</small><br>"
                      f"Harga {rp(d['harga'])}<br>{beli}{TEKS_AREA[d['posisi_area']]}<br>"
-                     f"Stop loss {rp(d['stop'])}<br>Target {rp(d['target'])}<br>"
+                     f"Stop loss {rp(d['stop'])}<br>Target {rp(d['target'])} (+{d['potensi'] * 100:.1f}%)<br>"
                      f"{tanda}Untung banding rugi {d['rr']:.1f} : 1<br>"
                      f"Suara strategi {d['m']['jumlah_beli']}/{d['m']['jumlah']} beli<br>"
                      f"Maks <b><span {data_lot(d)}>{d['lot']}</span> lot</b>{macd_kartu}</div>")
@@ -778,10 +779,10 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
     # --- Peringkat + filter ---
     b.append("<h2>Peringkat lengkap</h2>")
     b.append(bikin_filter(hasil))
-    b.append(f"<p class='info'>Klik judul kolom buat ngurutin. U:R = untung banding rugi. Sinyal = arah suara gabungan dan berapa strategi yang lagi beli. "
+    b.append(f"<p class='info'>Klik judul kolom buat ngurutin. U:R = untung banding rugi. Potensi = % kenaikan dari harga masuk (batas atas area beli, atau harga sekarang kalau sudah di bawahnya) ke target. Sinyal = arah suara gabungan dan berapa strategi yang lagi beli. "
              f"Kolom MACD cuma keisi buat saham dengan skor di atas {MACD_MIN_SKOR}.</p>")
     b.append("<div class='geser'><table id='tabel-peringkat'><tr><th>Kode</th><th>Harga</th><th>Skor</th>"
-             "<th>Rekomendasi</th><th>Sinyal</th><th>Area beli</th><th>Stop loss</th><th>Target</th><th>U:R</th>"
+             "<th>Rekomendasi</th><th>Sinyal</th><th>Area beli</th><th>Stop loss</th><th>Target</th><th>Potensi</th><th>U:R</th>"
              "<th>Maks lot</th><th>Volume</th><th>MACD</th><th>Sektor</th></tr>")
     ikon_area = {"di": "✅ ", "dekat": "🟡 ", "jauh": "⏳ ", "": ""}
     for d in hasil:
@@ -797,7 +798,7 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
                  f"<td>{d['akhir']:.0f}</td><td>{d['rekom']}</td>"
                  f"<td>{sinyal} <small>({d['m']['jumlah_beli']}/{d['m']['jumlah']} strategi beli)</small></td>"
                  f"<td>{ikon_area[d['posisi_area']]}{teks_area_beli(d)}</td>"
-                 f"<td>{angka(d['stop'])}</td><td>{angka(d['target'])}</td><td>{d['rr']:.1f}</td>"
+                 f"<td>{angka(d['stop'])}</td><td>{angka(d['target'])}</td><td data-v='{d['potensi'] * 100:.2f}'>+{d['potensi'] * 100:.1f}%</td><td>{d['rr']:.1f}</td>"
                  f"<td {data_lot(d)}>{d['lot']}</td><td>{d['rasio']:.1f}x</td>"
                  f"<td>{teks_macd}</td><td>{sektor}</td></tr>")
     b.append("</table></div>")
