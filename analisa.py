@@ -626,6 +626,7 @@ function saring(){
   var rekom=ambilNilai('f-rekom'), sinyal=ambilNilai('f-sinyal'), sektor=ambilNilai('f-sektor');
   var macd=ambilNilai('f-macd'), area=ambilNilai('f-area');
   var skor=parseFloat(ambilNilai('f-skor'))||0;
+  var pot=parseFloat(ambilNilai('f-potensi').replace(',','.'))||0;
   var lulus=document.getElementById('f-lulus').checked, kebeli=document.getElementById('f-lot').checked;
   var rrOk=document.getElementById('f-rr').checked;
   var tampil={}, n=0, semua=0;
@@ -636,17 +637,17 @@ function saring(){
     var ok=(cari.length===0||cari.some(function(k){return d.kode.indexOf(k)>=0;}))
       &&(!rekom||d.rekom===rekom)&&(!sinyal||d.sinyal===sinyal)&&(!sektor||d.sektor===sektor)&&okMacd
       &&(!area||d.area===area)&&(!rrOk||parseFloat(d.rr)>=RR_MIN_NILAI)
-      &&parseFloat(d.skor)>=skor&&(!lulus||d.lulus==='1')&&(!kebeli||lot>=1);
+      &&parseFloat(d.skor)>=skor&&parseFloat(d.potensi)>=pot&&(!lulus||d.lulus==='1')&&(!kebeli||lot>=1);
     tr.style.display=ok?'':'none'; tampil[d.kode]=ok; if(ok){n++;}
   });
   document.querySelectorAll('details.blok').forEach(function(el){el.style.display=tampil[el.id]===false?'none':'';});
   document.getElementById('f-jumlah').textContent='Menampilkan '+n+' dari '+semua+' saham';
 }
-['f-cari','f-skor'].forEach(function(id){document.getElementById(id).addEventListener('input',saring);});
+['f-cari','f-skor','f-potensi'].forEach(function(id){document.getElementById(id).addEventListener('input',saring);});
 ['f-rekom','f-sinyal','f-sektor','f-macd','f-area','f-lulus','f-lot','f-rr'].forEach(function(id){document.getElementById(id).addEventListener('change',saring);});
 document.getElementById('f-reset').addEventListener('click',function(){
   ['f-cari','f-rekom','f-sinyal','f-sektor','f-macd','f-area'].forEach(function(id){document.getElementById(id).value='';});
-  document.getElementById('f-skor').value='0';
+  document.getElementById('f-skor').value='0'; document.getElementById('f-potensi').value='0';
   ['f-lulus','f-lot','f-rr'].forEach(function(id){document.getElementById(id).checked=false;});
   saring();
 });
@@ -710,6 +711,7 @@ def bikin_filter(hasil):
             "<option value='baru-turun'>MACD baru turun</option></select>"
             f"<select id='f-sektor'><option value=''>Semua sektor</option>{pilihan_sektor}</select>"
             "<label>Skor minimal <input id='f-skor' type='text' inputmode='numeric' value='0'></label>"
+            "<label>Potensi minimal % <input id='f-potensi' type='text' inputmode='decimal' value='0'></label>"
             "<label><input type='checkbox' id='f-lulus'> Cuma yang lulus ujian</label>"
             "<label><input type='checkbox' id='f-lot'> Cuma yang kebeli</label>"
             f"<label><input type='checkbox' id='f-rr'> U:R minimal {RR_MIN:g}</label>"
@@ -793,7 +795,7 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
         teks_macd = TEKS_MACD[kode_macd] if kode_macd else "-"
         b.append(f"<tr class='baris' data-kode='{d['kode']}' data-skor='{d['akhir']:.0f}' data-rekom='{e(d['rekom'])}' "
                  f"data-sinyal='{sinyal}' data-lulus='{lulus}' data-sektor='{sektor}' data-macd='{kode_macd}' "
-                 f"data-area='{d['posisi_area']}' data-rr='{d['rr']:.2f}'>"
+                 f"data-area='{d['posisi_area']}' data-rr='{d['rr']:.2f}' data-potensi='{d['potensi'] * 100:.2f}'>"
                  f"<td><a href='#{d['kode']}'><b>{d['kode']}</b></a></td><td>{angka(d['harga'])}</td>"
                  f"<td>{d['akhir']:.0f}</td><td>{d['rekom']}</td>"
                  f"<td>{sinyal} <small>({d['m']['jumlah_beli']}/{d['m']['jumlah']} strategi beli)</small></td>"
