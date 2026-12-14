@@ -548,9 +548,14 @@ h1{font-size:1.5rem;margin-bottom:0} h2{font-size:1.15rem;margin-top:32px;border
 th,td{padding:6px 10px;border-bottom:1px solid #e5e5e5;text-align:right;white-space:nowrap}
 th{background:#f0f0f0} th:first-child,td:first-child{text-align:left}
 #tabel-peringkat th:nth-child(4),#tabel-peringkat td:nth-child(4),#tabel-peringkat th:nth-child(5),#tabel-peringkat td:nth-child(5),
-#tabel-peringkat th:nth-child(6),#tabel-peringkat td:nth-child(6),#tabel-peringkat th:nth-child(12),#tabel-peringkat td:nth-child(12),
+#tabel-peringkat th:nth-child(6),#tabel-peringkat td:nth-child(6),#tabel-peringkat th:nth-child(13),#tabel-peringkat td:nth-child(13),
 #tabel-peringkat th:last-child,#tabel-peringkat td:last-child{text-align:left}
 #tabel-peringkat th{cursor:pointer;user-select:none}
+#tabel-peringkat.ringkas .ekstra{display:none}
+#tabel-peringkat th:first-child,#tabel-peringkat td:first-child{position:sticky;left:0;background:#fff;box-shadow:1px 0 0 #e5e5e5}
+#tabel-peringkat th:first-child{background:#f0f0f0}
+#tombol-kolom{cursor:pointer;margin:4px 0;padding:6px 10px}
+@media (max-width:600px){#tabel-peringkat{font-size:.8rem} #tabel-peringkat th,#tabel-peringkat td{padding:5px 6px}}
 table.kecil{font-size:.85rem;margin:6px 0 12px}
 details{background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px 14px;margin:8px 0}
 button.tv{font-size:.9rem;padding:6px 12px;border:1px solid #999;border-radius:6px;background:#fff;cursor:pointer;margin:8px 0}
@@ -650,6 +655,12 @@ document.getElementById('f-reset').addEventListener('click',function(){
   document.getElementById('f-skor').value='0'; document.getElementById('f-potensi').value='0';
   ['f-lulus','f-lot','f-rr'].forEach(function(id){document.getElementById(id).checked=false;});
   saring();
+});
+
+// ----- kolom ringkas / lengkap -----
+document.getElementById('tombol-kolom').addEventListener('click',function(){
+  var r=document.getElementById('tabel-peringkat').classList.toggle('ringkas');
+  this.textContent=r?'➕ Tampilkan kolom lengkap (volume, MACD, sektor)':'➖ Ringkas kolom';
 });
 
 // ----- urutkan dengan klik judul kolom -----
@@ -783,9 +794,9 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
     b.append(bikin_filter(hasil))
     b.append(f"<p class='info'>Klik judul kolom buat ngurutin. U:R = untung banding rugi. Potensi = % kenaikan dari harga masuk (batas atas area beli, atau harga sekarang kalau sudah di bawahnya) ke target. Sinyal = arah suara gabungan dan berapa strategi yang lagi beli. "
              f"Kolom MACD cuma keisi buat saham dengan skor di atas {MACD_MIN_SKOR}.</p>")
-    b.append("<div class='geser'><table id='tabel-peringkat'><tr><th>Kode</th><th>Harga</th><th>Skor</th>"
+    b.append("<div class='geser'><button id='tombol-kolom' type='button'>➕ Tampilkan kolom lengkap (volume, MACD, sektor)</button><table id='tabel-peringkat' class='ringkas'><tr><th>Kode</th><th>Harga</th><th>Skor</th>"
              "<th>Rekomendasi</th><th>Sinyal</th><th>Area beli</th><th>Stop loss</th><th>Target</th><th>Potensi</th><th>U:R</th>"
-             "<th>Maks lot</th><th>Volume</th><th>MACD</th><th>Sektor</th></tr>")
+             "<th>Maks lot</th><th class='ekstra'>Volume</th><th class='ekstra'>MACD</th><th class='ekstra'>Sektor</th></tr>")
     ikon_area = {"di": "✅ ", "dekat": "🟡 ", "jauh": "⏳ ", "": ""}
     for d in hasil:
         sinyal = "Beli" if d["posisi"] == 1 else "Jual"
@@ -798,11 +809,11 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
                  f"data-area='{d['posisi_area']}' data-rr='{d['rr']:.2f}' data-potensi='{d['potensi'] * 100:.2f}'>"
                  f"<td><a href='#{d['kode']}'><b>{d['kode']}</b></a></td><td>{angka(d['harga'])}</td>"
                  f"<td>{d['akhir']:.0f}</td><td>{d['rekom']}</td>"
-                 f"<td>{sinyal} <small>({d['m']['jumlah_beli']}/{d['m']['jumlah']} strategi beli)</small></td>"
+                 f"<td title='{d['m']['jumlah_beli']} dari {d['m']['jumlah']} strategi lagi beli. Sinyal akhir ditentukan suara berbobot.'>{sinyal} <small>{d['m']['jumlah_beli']}/{d['m']['jumlah']}</small></td>"
                  f"<td>{ikon_area[d['posisi_area']]}{teks_area_beli(d)}</td>"
                  f"<td>{angka(d['stop'])}</td><td>{angka(d['target'])}</td><td data-v='{d['potensi'] * 100:.2f}'>+{d['potensi'] * 100:.1f}%</td><td>{d['rr']:.1f}</td>"
-                 f"<td {data_lot(d)}>{d['lot']}</td><td>{d['rasio']:.1f}x</td>"
-                 f"<td>{teks_macd}</td><td>{sektor}</td></tr>")
+                 f"<td {data_lot(d)}>{d['lot']}</td><td class='ekstra'>{d['rasio']:.1f}x</td>"
+                 f"<td class='ekstra'>{teks_macd}</td><td class='ekstra'>{sektor}</td></tr>")
     b.append("</table></div>")
 
     # --- Detail ---
