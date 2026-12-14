@@ -28,6 +28,7 @@ LABEL = ["🟢 Layak beli", "🟡 Pantau / cicil", "⚪ Tunggu", "🔴 Hindari d
 TEKS_MACD = {"baru-naik": "▲ Baru naik", "naik": "▲ Naik", "baru-turun": "▼ Baru turun", "turun": "▼ Turun"}
 TEKS_AREA = {"di": "✅ Di area beli", "dekat": "🟡 Dekat area beli", "jauh": "⏳ Jauh, tunggu turun",
              "": "Area demand gak ketemu"}
+DIV_CURIGA = 0.08     # dividend yield di atas ini ditandai (sering dividen sekali bayar, bukan yang rutin)
 TEKS_UJI = {"lulus": "LULUS", "tipis": "LULUS TIPIS, kalah jauh dari beli-diamkan",
             "gagal": "GAGAL, sinyalnya kurang bisa dipercaya"}
 BOBOT_UJI = {"lulus": 1.0, "tipis": 0.7, "gagal": 0.4}
@@ -523,7 +524,7 @@ def blok_detail(d, ihsg):
 <p><b>Fundamental: {teks_fun}</b></p>
 <ul>
 <li>PER {fmt(f['PER'])} · PBV {fmt(f['PBV'])} · ROE {fmt(f['ROE'], True)}</li>
-<li>Utang banding modal (DER) {fmt_der(f['DER'])} · Dividen setahun terakhir {fmt(f['Dividen'], True)} · Pertumbuhan laba {fmt(f['Growth'], True)}</li>
+<li>Utang banding modal (DER) {fmt_der(f['DER'])} · Dividen setahun terakhir {fmt(f['Dividen'], True)}{' ⚠️ <small>tinggi, bisa jadi dividen sekali bayar. Cek riwayatnya</small>' if f['Dividen'] and f['Dividen'] > DIV_CURIGA else ''} · Pertumbuhan laba {fmt(f['Growth'], True)}</li>
 </ul>
 </details>"""
 
@@ -792,7 +793,7 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
     # --- Peringkat + filter ---
     b.append("<h2>Peringkat lengkap</h2>")
     b.append(bikin_filter(hasil))
-    b.append(f"<p class='info'>Klik judul kolom buat ngurutin. U:R = untung banding rugi. Potensi = % kenaikan dari harga masuk (batas atas area beli, atau harga sekarang kalau sudah di bawahnya) ke target. Sinyal = arah suara gabungan dan berapa strategi yang lagi beli. "
+    b.append(f"<p class='info'>Klik judul kolom buat ngurutin. U:R = untung banding rugi. Potensi = % kenaikan dari harga masuk (batas atas area beli, atau harga sekarang kalau sudah di bawahnya) ke target. Ujian = strategi gabungan dites di 30% data terakhir: LULUS kalau untung dan Sharpe positif, LULUS TIPIS kalau hasilnya kurang dari separuh beli-diamkan, GAGAL kalau rugi atau Sharpe tidak positif. Sinyal = arah suara gabungan dan berapa strategi yang lagi beli. "
              f"Kolom MACD cuma keisi buat saham dengan skor di atas {MACD_MIN_SKOR}.</p>")
     b.append("<div class='geser'><button id='tombol-kolom' type='button'>➕ Tampilkan kolom lengkap (volume, MACD, sektor)</button><table id='tabel-peringkat' class='ringkas'><tr><th>Kode</th><th>Harga</th><th>Skor</th>"
              "<th>Rekomendasi</th><th>Sinyal</th><th>Area beli</th><th>Stop loss</th><th>Target</th><th>Potensi</th><th>U:R</th>"
