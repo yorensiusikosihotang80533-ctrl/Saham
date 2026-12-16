@@ -18,6 +18,8 @@ RENTANG_SKOR = [(80, 101, "80 ke atas"), (70, 80, "70 sampai 79"), (60, 70, "60 
                 (50, 60, "50 sampai 59"), (40, 50, "40 sampai 49"), (0, 40, "Di bawah 40")]
 NAMA_STATUS = {"target": "🎯 Kena target", "stop": "🛑 Kena stop loss", "waktu": "⏱ Waktu habis",
                "berjalan": "Berjalan", "menunggu": "Menunggu masuk", "batal": "Batal, gak nyentuh area beli"}
+URUTAN_KELOMPOK = ["bank", "komoditas", "konsumer", "properti", "infra", "siklikal", "teknologi", "konglo", "umum"]
+URUTAN_KARAKTER = ["stabil", "normal", "volatil"]
 SELESAI = ("target", "stop", "waktu")
 TERBUKA = ("menunggu", "berjalan")
 
@@ -177,6 +179,22 @@ def bikin_halaman(rekam):
                                sum(1 for r in batal if bawah <= r["skor"] < atas)))
     b.append("</table></div>")
 
+    for kunci, judul, urutan in (("kelompok", "Hasil per kelompok saham", URUTAN_KELOMPOK),
+                                 ("karakter", "Hasil per karakter harga", URUTAN_KARAKTER)):
+        ada = [r for r in selesai + batal if r.get(kunci)]
+        b.append(f"<h2>{judul}</h2>")
+        if not ada:
+            b.append("<p class='info'>Belum ada catatan yang selesai atau batal. Kelompok dan karakter mulai dicatat sejak analisa per kelompok dipakai.</p>")
+            continue
+        b.append("<p class='info'>Buat ngecek apakah rumus per kelompok/karakter beneran bikin hasil lebih bagus. "
+                 "Catatan lama (sebelum fitur ini) gak ikut dihitung.</p>")
+        b.append("<div class='geser'><table>" + KEPALA_RINGKAS.format(judul.split(" per ")[1].capitalize()))
+        nilai = sorted({r[kunci] for r in ada}, key=lambda x: urutan.index(x) if x in urutan else 99)
+        for x in nilai:
+            b.append(baris_ringkas(x.capitalize(), [r for r in selesai if r.get(kunci) == x],
+                                   sum(1 for r in batal if r.get(kunci) == x)))
+        b.append("</table></div>")
+
     b.append("<h2>Masih berjalan</h2>")
     if jalan:
         b.append("<div class='geser'><table><tr><th>Kode</th><th class='kiri'>Rekomendasi awal</th><th>Skor</th><th>Masuk</th>"
@@ -277,6 +295,7 @@ def utama():
         a = float(atr(sampai).iloc[-1])
         rekam.append({"kode": kode, "tgl_sinyal": teks_sinyal, "rekom": s["rekom"], "skor": int(s["skor"]),
                       "harga_sinyal": c, "masuk": s.get("masuk"), "area": s.get("area", ""),
+                      "kelompok": s.get("kelompok"), "karakter": s.get("karakter"),
                       "stop": int(s.get("stop") or bulatkan(c - STOP_ATR * a)),
                       "target": int(s.get("target") or bulatkan(c + TARGET_ATR * a)),
                       "status": "menunggu"})

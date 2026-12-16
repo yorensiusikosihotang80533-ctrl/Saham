@@ -1,26 +1,48 @@
-BBCA, BBRI, BMRI, BBNI, TLKM
-ASII, UNVR, ICBP, INDF, ADRO
-ANTM, PGAS, KLBF, UNTR, AMRT
-BREN, TPIA, AMMN, BYAN, DSSA
-DCII, PANI, GOTO, BRIS, CUAN
-BRPT, CDIA, HMSP, GGRM, CPIN
-ISAT, EXCL, TOWR, MTEL, TBIG
-SMGR, INTP, INKP, TKIM, MDKA
-MBMA, NCKL, INCO, TINS, BRMS
-PTBA, ITMG, AADI, ADMR, BUMI
-HRUM, INDY, GEMS, MEDC, PGEO
-AKRA, ESSA, PTRO, JSMR, SRTG
+# Daftar saham yang dianalisa. Pisahkan kode dengan koma, spasi, atau baris baru.
+# Baris [nama] = kelompok. Semua kode di bawahnya masuk kelompok itu sampai ketemu [nama] berikutnya.
+# Kelompok nentuin rumus fundamental dan bobot teknikal vs fundamental (lihat KELOMPOK di analisa.py).
+# Kelompok yang dikenal: bank, komoditas, konsumer, properti, infra, siklikal, teknologi, konglo, umum.
+# Kode yang gak ada di bawah kelompok mana pun dianggap "umum" (rumus lama).
+
+[bank]
+BBCA, BBRI, BMRI, BBNI, BRIS
 BBTN, BNGA, NISP, BDMN, PNBN
 MEGA, ARTO, BTPS, BNLI, BJBR
-MYOR, SIDO, ULTJ, CMRY, GOOD
-JPFA, AALI,LSIP, SMAR, TAPG
-MIKA, HEAL, SILO, MAPI, MAPA
-ACES, ERAA, AVIA, MDIY, CBDK
-CTRA, BSDE, PWON, SMRA, EMTK
-SCMA, MNCN, FILM, MSIN, BELI
-JARR
-SINI
-BUVA
-DMAS
-GJTL
-BSSR
+
+[komoditas]   # batubara, logam, migas, sawit, kontraktor tambang
+ADRO, AADI, ADMR, BUMI, HRUM
+INDY, GEMS, PTBA, ITMG, BYAN
+BSSR, MEDC, ANTM, MDKA, MBMA
+NCKL, INCO, TINS, BRMS, AMMN
+AALI, LSIP, SMAR, TAPG, JARR
+PTRO, UNTR, ESSA
+
+[konsumer]    # kebutuhan pokok, rokok, unggas, farmasi, rumah sakit
+UNVR, ICBP, INDF, KLBF, AMRT
+HMSP, GGRM, CPIN, JPFA, MYOR
+SIDO, ULTJ, CMRY, GOOD, MIKA
+HEAL, SILO
+
+[properti]
+CTRA, BSDE, PWON, SMRA, DMAS
+PANI, CBDK
+
+[infra]       # telko, menara, jalan tol, gas, panas bumi
+TLKM, ISAT, EXCL, TOWR, MTEL
+TBIG, JSMR, PGAS, PGEO
+
+[siklikal]    # otomotif, ritel, semen, kertas, distribusi, ban
+ASII, MAPI, MAPA, ACES, ERAA
+AVIA, MDIY, SMGR, INTP, INKP
+TKIM, AKRA, GJTL
+
+[teknologi]   # teknologi dan media
+GOTO, EMTK, SCMA, MNCN, FILM
+MSIN, BELI
+
+[konglo]      # valuasi tinggi / holding, angka PER-PBV kurang bermakna
+BREN, TPIA, DCII, CUAN, BRPT
+CDIA, DSSA, SRTG
+
+[umum]
+SINI, BUVA

@@ -20,9 +20,11 @@ NAMA_DATA = {"15m": "per 15 menit", "1h": "per jam"}
 
 def baca_daftar():
     kode = []
-    with open("saham.txt") as fh:
+    with open("saham.txt", encoding="utf-8") as fh:
         for baris in fh:
-            baris = baris.split("#")[0]
+            baris = baris.split("#")[0].strip()
+            if baris.startswith("["):      # baris [kelompok], bukan kode saham
+                continue
             for k in baris.replace(";", ",").replace(" ", ",").split(","):
                 k = k.strip().upper().replace(".JK", "")
                 if k and k not in kode:
