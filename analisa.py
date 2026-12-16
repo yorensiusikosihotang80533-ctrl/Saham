@@ -22,6 +22,82 @@ BIAYA = 0.002        # perkiraan fee + selisih harga tiap transaksi (0,2%)
 STOP_ATR = 2         # cadangan kalau area demand gak ketemu: stop = harga - 2x gerak harian
 TARGET_ATR = 3       # cadangan kalau area supply gak ketemu: target = harga + 3x gerak harian
 VOLUME_RAMAI = 1.5   # volume disebut ramai kalau 1,5x rata-rata 20 hari
+VOL_STABIL = 0.40    # volatilitas setahun di bawah 40% (dan transaksinya besar) = karakter "stabil"
+VOL_LIAR = 0.65      # volatilitas setahun di atas 65% = karakter "volatil"
+LIKUID_STABIL = 20   # saham "stabil" minimal nilai transaksi harian segini, miliar rupiah
+BOBOT_TEK_MAKS = 0.8 # porsi teknikal paling besar, biar fundamental tetap kepakai
+# =============================================================
+
+# ================= KELOMPOK SAHAM (boleh diubah) =================
+# Kelompok ditulis di saham.txt pakai baris [nama]. Tiap kelompok punya rumus fundamental sendiri.
+# Aturan metrik: ("rendah", [(batas, nilai), ...], sisa) = makin kecil makin bagus, nilai dipakai kalau angka < batas.
+#                ("tinggi", [(batas, nilai), ...], sisa) = makin besar makin bagus, nilai dipakai kalau angka > batas.
+#                None = metrik ini gak dipakai buat kelompok itu.
+# bobot_fun = porsi fundamental di skor akhir (sisanya teknikal). berat = metrik yang dihitung lebih dari sekali.
+# gaya = strategi teknikal tambahan: "balik" (beli pas turun, cocok buat saham kalem), "tren" (ikut arus, cocok buat saham yang geraknya panjang).
+_PER = ("rendah", [(10, 100), (15, 75), (25, 50)], 25)
+_PBV = ("rendah", [(1, 100), (2, 75), (4, 50)], 25)
+_ROE = ("tinggi", [(0.20, 100), (0.15, 80), (0.10, 60), (0.05, 40)], 20)
+_DER = ("rendah", [(50, 100), (100, 70), (200, 40)], 20)
+_DIV = ("tinggi", [(0.05, 100), (0.03, 75), (0.01, 50)], 30)
+_GRW = ("tinggi", [(0.15, 100), (0.05, 70), (0, 50)], 20)
+KELOMPOK = {
+    "umum": {"nama": "Umum", "bobot_fun": 0.5, "gaya": None,
+             "PER": _PER, "PBV": _PBV, "ROE": _ROE, "DER": _DER, "Dividen": _DIV, "Growth": _GRW,
+             "catatan": "Rumus standar."},
+    "bank": {"nama": "Bank", "bobot_fun": 0.6, "gaya": "balik",
+             "PER": ("rendah", [(8, 100), (12, 75), (18, 50)], 25),
+             "PBV": ("rendah", [(1, 100), (1.8, 80), (3, 55)], 30),
+             "ROE": ("tinggi", [(0.18, 100), (0.15, 80), (0.12, 60), (0.08, 40)], 15),
+             "DER": None, "Dividen": ("tinggi", [(0.05, 100), (0.03, 75), (0.015, 50)], 30), "Growth": ("tinggi", [(0.12, 100), (0.05, 70), (0, 50)], 20),
+             "berat": {"ROE": 2, "PBV": 1.5},
+             "catatan": "Bank dinilai dari ROE dan PBV. Utang (DER) gak dipakai karena simpanan nasabah memang dicatat sebagai utang."},
+    "komoditas": {"nama": "Komoditas", "bobot_fun": 0.4, "gaya": "tren",
+                  "PER": ("rendah", [(8, 80), (15, 60), (25, 40)], 20), "PER_puncak": 5,
+                  "PBV": _PBV, "ROE": _ROE, "DER": _DER, "Dividen": _DIV, "Growth": None,
+                  "berat": {"DER": 1.5},
+                  "catatan": "Laba ikut naik-turun harga komoditas. PER yang kelewat rendah bisa tanda laba lagi di puncak, jadi gak dikasih nilai penuh. Pertumbuhan laba gak dipakai."},
+    "konsumer": {"nama": "Konsumer", "bobot_fun": 0.55, "gaya": "balik",
+                 "PER": ("rendah", [(15, 100), (20, 75), (30, 50)], 25),
+                 "PBV": ("rendah", [(2, 100), (4, 75), (8, 50)], 25),
+                 "ROE": _ROE, "DER": _DER, "Dividen": ("tinggi", [(0.04, 100), (0.025, 75), (0.01, 50)], 30), "Growth": _GRW,
+                 "berat": {"ROE": 1.5},
+                 "catatan": "Saham defensif wajar dihargai lebih mahal, jadi batas PER dan PBV lebih longgar. ROE dikasih bobot lebih."},
+    "properti": {"nama": "Properti", "bobot_fun": 0.5, "gaya": None,
+                 "PER": ("rendah", [(8, 100), (12, 75), (20, 50)], 25),
+                 "PBV": ("rendah", [(0.6, 100), (1, 75), (1.5, 50)], 25),
+                 "ROE": ("tinggi", [(0.12, 100), (0.08, 75), (0.05, 50)], 25),
+                 "DER": ("rendah", [(40, 100), (80, 70), (150, 40)], 20), "Dividen": _DIV, "Growth": _GRW,
+                 "berat": {"PBV": 2},
+                 "catatan": "Properti biasanya diperdagangkan di bawah nilai buku, jadi PBV jadi patokan utama dan batasnya lebih ketat."},
+    "infra": {"nama": "Infrastruktur & telko", "bobot_fun": 0.5, "gaya": "balik",
+              "PER": ("rendah", [(12, 100), (18, 75), (25, 50)], 25),
+              "PBV": ("rendah", [(1.5, 100), (2.5, 75), (4, 50)], 25),
+              "ROE": ("tinggi", [(0.15, 100), (0.10, 75), (0.06, 50)], 25),
+              "DER": ("rendah", [(100, 100), (200, 70), (300, 40)], 20), "Dividen": _DIV, "Growth": _GRW,
+              "catatan": "Bisnis padat modal, utang besar itu wajar. Batas DER lebih longgar."},
+    "siklikal": {"nama": "Siklikal", "bobot_fun": 0.45, "gaya": None,
+                 "PER": _PER, "PBV": _PBV, "ROE": _ROE, "DER": _DER, "Dividen": _DIV, "Growth": _GRW,
+                 "catatan": "Rumus standar, teknikal sedikit lebih berat karena ikut siklus ekonomi."},
+    "teknologi": {"nama": "Teknologi & media", "bobot_fun": 0.3, "gaya": "tren",
+                  "PER": None, "PBV": _PBV, "ROE": ("tinggi", [(0.10, 100), (0.05, 70), (0, 45)], 15),
+                  "DER": _DER, "Dividen": None, "Growth": ("tinggi", [(0.20, 100), (0.10, 75), (0, 50)], 20),
+                  "berat": {"Growth": 1.5},
+                  "catatan": "Banyak yang belum untung atau gak bagi dividen, jadi PER dan dividen gak dipakai. Pertumbuhan dikasih bobot lebih."},
+    "konglo": {"nama": "Konglo / valuasi tinggi", "bobot_fun": 0.25, "gaya": "tren", "min_metrik": 2,
+               "PER": None, "PBV": None, "ROE": _ROE, "DER": ("rendah", [(100, 100), (200, 60), (300, 30)], 15),
+               "Dividen": None, "Growth": _GRW,
+               "catatan": "PER dan PBV-nya jauh di atas pasar, jadi angka itu gak dipakai. Skor lebih banyak dari teknikal."},
+}
+# Karakter dihitung otomatis dari volatilitas harga. Nentuin jarak stop loss/target dan geser bobot teknikal.
+KARAKTER = {
+    "stabil": {"nama": "Stabil", "stop_atr": 1.5, "target_atr": 2.5, "buffer": 0.5, "target_maks": 5,
+               "geser_tek": -0.05, "gaya": "balik"},
+    "normal": {"nama": "Normal", "stop_atr": STOP_ATR, "target_atr": TARGET_ATR, "buffer": AREA_BUFFER,
+               "target_maks": TARGET_MAKS_ATR, "geser_tek": 0.0, "gaya": None},
+    "volatil": {"nama": "Volatil", "stop_atr": 2.5, "target_atr": 4, "buffer": 1.0, "target_maks": 8,
+                "geser_tek": 0.05, "gaya": "tren"},
+}
 # =============================================================
 
 LABEL = ["🟢 Layak beli", "🟡 Pantau / cicil", "⚪ Tunggu", "🔴 Hindari dulu", "⚫ Kurang likuid"]
@@ -104,15 +180,33 @@ def cek_ihsg():
         return None
 
 def baca_daftar():
-    kode = []
-    with open("saham.txt") as fh:
+    """Daftar kode dari saham.txt, plus kelompok tiap kode (dari baris [nama])."""
+    kode, kelompok, sekarang = [], {}, "umum"
+    with open("saham.txt", encoding="utf-8") as fh:
         for baris in fh:
-            baris = baris.split("#")[0]
+            baris = baris.split("#")[0].strip()
+            if baris.startswith("[") and baris.endswith("]"):
+                sekarang = baris[1:-1].strip().lower()
+                if sekarang not in KELOMPOK:
+                    print(f"Kelompok [{sekarang}] gak dikenal, dianggap umum")
+                    sekarang = "umum"
+                continue
             for k in baris.replace(";", ",").replace(" ", ",").split(","):
                 k = k.strip().upper().replace(".JK", "")
                 if k and k not in kode:
                     kode.append(k)
-    return kode
+                    kelompok[k] = sekarang
+    return kode, kelompok
+
+def cari_karakter(dfa, nilai_harian):
+    """Stabil / normal / volatil, dari volatilitas harian setahun terakhir."""
+    r = dfa["Close"].pct_change().iloc[-250:].dropna()
+    vol = float(r.std() * np.sqrt(252)) if len(r) > 20 else 0.0
+    if vol >= VOL_LIAR:
+        return "volatil", vol
+    if vol < VOL_STABIL and nilai_harian >= LIKUID_STABIL * 1e9:
+        return "stabil", vol
+    return "normal", vol
 
 # ---------- INDIKATOR ----------
 def rsi(c, n=14):
@@ -185,7 +279,9 @@ def cari_area(df, harga, a):
                      "sentuh": len(g), "lalu": len(d) - 1 - max(i for _, i in g)})
     return area
 
-def bikin_rencana(df, harga, a):
+def bikin_rencana(df, harga, a, k=None):
+    """k = pengaturan karakter (stop/target). Kosong = karakter normal."""
+    k = k or KARAKTER["normal"]
     area = cari_area(df, harga, a)
     calon_d = [z for z in area if z["bawah"] <= harga]
     demand = max(calon_d, key=lambda z: z["atas"]) if calon_d else None
@@ -195,22 +291,22 @@ def bikin_rencana(df, harga, a):
 
     if demand:
         beli_bawah, beli_atas = bulatkan(demand["bawah"]), bulatkan(demand["atas"])
-        stop = bulatkan(demand["bawah"] - AREA_BUFFER * a)
+        stop = bulatkan(demand["bawah"] - k["buffer"] * a)
         masuk = min(harga, float(beli_atas))
         posisi = "di" if harga <= beli_atas else "dekat" if harga <= beli_atas + a else "jauh"
     else:
         beli_bawah = beli_atas = bulatkan(harga)
-        stop, masuk, posisi = bulatkan(harga - STOP_ATR * a), harga, ""
+        stop, masuk, posisi = bulatkan(harga - k["stop_atr"] * a), harga, ""
     if stop >= masuk:
-        stop = bulatkan(masuk - STOP_ATR * a)
+        stop = bulatkan(masuk - k["stop_atr"] * a)
 
-    batas_target = masuk + TARGET_MAKS_ATR * a
+    batas_target = masuk + k["target_maks"] * a
     if supply and supply["bawah"] <= batas_target:
         target, asal = bulatkan(supply["bawah"]), "supply"
     elif supply:
         target, asal = bulatkan(batas_target), "dibatasi"
     else:
-        target, asal = bulatkan(masuk + TARGET_ATR * a), "atr"
+        target, asal = bulatkan(masuk + k["target_atr"] * a), "atr"
     if target <= masuk:
         target = bulatkan(masuk) + fraksi(masuk)
     rr = (target - masuk) / (masuk - stop) if masuk > stop else 0.0
@@ -232,8 +328,26 @@ def posisi_dari_sinyal(masuk, keluar):
     s[keluar] = 0.0
     return s.ffill().fillna(0.0)
 
-def kandidat(df):
+def kandidat(df, gaya=()):
+    """13 strategi dasar, plus strategi tambahan sesuai gaya kelompok/karakter saham."""
     c, h, l, v = df["Close"], df["High"], df["Low"], df["Volume"]
+    out = dasar(c, h, l, v)
+    ma200 = c.rolling(200).mean()
+    if "balik" in gaya:
+        ma20, sd20 = c.rolling(20).mean(), c.rolling(20).std()
+        out.append(("Pantul Bollinger 20 (beli di bawah pita, jual di MA20)",
+                    posisi_dari_sinyal(c < ma20 - 2 * sd20, c > ma20)))
+        r2 = rsi(c, 2)
+        out.append(("RSI 2 hari <10 di atas MA200, jual >70",
+                    posisi_dari_sinyal((r2 < 10) & (c > ma200), (r2 > 70) | (c < ma200))))
+    if "tren" in gaya:
+        out.append(("Tren MA20>MA50 dan di atas MA200",
+                    ((c.rolling(20).mean() > c.rolling(50).mean()) & (c > ma200)).astype(float)))
+        out.append(("Momentum 3 bulan positif dan di atas MA50",
+                    ((c > c.shift(63)) & (c > c.rolling(50).mean())).astype(float)))
+    return out
+
+def dasar(c, h, l, v):
     out = []
     for f, s in [(5, 20), (10, 30), (10, 50), (20, 50), (20, 100), (50, 200)]:
         out.append((f"MA cross {f}/{s}", (c.rolling(f).mean() > c.rolling(s).mean()).astype(float)))
@@ -259,12 +373,12 @@ def sharpe(r):
 def total(r):
     return float((1 + r).prod() - 1)
 
-def belajar(df):
+def belajar(df, gaya=()):
     """Bobot tiap strategi dari data belajar (70% awal), lalu gabungannya diuji di 30% akhir."""
     c = df["Close"]
     batas = int(len(df) * 0.7)
     tabel, daftar_pos = [], []
-    for nama, pos in kandidat(df):
+    for nama, pos in kandidat(df, gaya):
         r = hasil_harian(c, pos)
         tabel.append({"nama": nama, "sharpe_latih": sharpe(r.iloc[:batas]),
                       "ret_uji": total(r.iloc[batas:]), "posisi": int(pos.iloc[-1])})
@@ -310,21 +424,32 @@ def tangga(x, anak_tangga, sisa):
             return nilai
     return sisa
 
-def skor_fundamental(f):
-    s = []
-    if f["PER"] is not None:
-        s.append(0 if f["PER"] <= 0 else tangga(f["PER"], [(10, 100), (15, 75), (25, 50)], 25))
-    if f["PBV"] is not None:
-        s.append(tangga(f["PBV"], [(1, 100), (2, 75), (4, 50)], 25))
-    if f["ROE"] is not None:
-        s.append(tangga(-f["ROE"], [(-0.20, 100), (-0.15, 80), (-0.10, 60), (-0.05, 40)], 20))
-    if f["DER"] is not None:
-        s.append(tangga(f["DER"], [(50, 100), (100, 70), (200, 40)], 20))
-    if f["Dividen"] is not None:
-        s.append(tangga(-f["Dividen"], [(-0.05, 100), (-0.03, 75), (-0.01, 50)], 30))
-    if f["Growth"] is not None:
-        s.append(tangga(-f["Growth"], [(-0.15, 100), (-0.05, 70), (0, 50)], 20))
-    return float(np.mean(s)) if len(s) >= 3 else None
+def nilai_metrik(x, aturan):
+    arah, anak_tangga, sisa = aturan
+    if arah == "rendah":
+        return tangga(x, anak_tangga, sisa)
+    return tangga(-x, [(-b, n) for b, n in anak_tangga], sisa)
+
+def skor_fundamental(f, kel=None):
+    """Skor 0-100 pakai rumus kelompoknya. Butuh minimal 3 metrik (2 buat konglo)."""
+    kel = kel or KELOMPOK["umum"]
+    berat = kel.get("berat", {})
+    nilai, bobot = [], []
+    for nama in ("PER", "PBV", "ROE", "DER", "Dividen", "Growth"):
+        aturan, x = kel.get(nama), f.get(nama)
+        if aturan is None or x is None:
+            continue
+        if nama == "PER" and x <= 0:
+            n = 0                                            # rugi
+        elif nama == "PER" and x < kel.get("PER_puncak", 0):
+            n = 50                                           # PER kelewat rendah di saham siklikal: laba mungkin lagi puncak
+        else:
+            n = nilai_metrik(x, aturan)
+        nilai.append(n)
+        bobot.append(berat.get(nama, 1))
+    if len(nilai) < kel.get("min_metrik", 3):
+        return None
+    return float(np.average(nilai, weights=bobot))
 
 def label(skor):
     if skor >= 70: return LABEL[0]
@@ -333,25 +458,32 @@ def label(skor):
     return LABEL[3]
 
 # ---------- ANALISA SATU SAHAM ----------
-def proses(kode, ihsg):
+def proses(kode, ihsg, kelompok="umum"):
     df = ambil_harga(kode)
     if df is None:
         return None
     dfa = versi_disesuaikan(df)
     harga = float(df["Close"].iloc[-1])
-    m, f = belajar(dfa), ambil_fundamental(kode)
-    f["Dividen"] = hitung_dividen(df, harga)
     rasio, akumulasi, nilai_harian = info_volume(df)
-    tek, fun = skor_teknikal(dfa, m, akumulasi, ihsg), skor_fundamental(f)
-    akhir = tek if fun is None else 0.5 * tek + 0.5 * fun
+    kel = KELOMPOK.get(kelompok, KELOMPOK["umum"])
+    karakter, vol = cari_karakter(dfa, nilai_harian)
+    k = KARAKTER[karakter]
+    gaya = tuple(dict.fromkeys(g for g in (kel["gaya"], k["gaya"]) if g))
+    m, f = belajar(dfa, gaya), ambil_fundamental(kode)
+    f["Dividen"] = hitung_dividen(df, harga)
+    tek, fun = skor_teknikal(dfa, m, akumulasi, ihsg), skor_fundamental(f, kel)
+    bobot_tek = float(np.clip(1 - kel["bobot_fun"] + k["geser_tek"], 0.2, BOBOT_TEK_MAKS))
+    akhir = tek if fun is None else bobot_tek * tek + (1 - bobot_tek) * fun
     a = float(atr(df).iloc[-1])
     likuid = nilai_harian >= MIN_LIKUID * 1e9
     d = {"kode": kode, "df": df, "m": m, "f": f, "tek": tek, "fun": fun, "akhir": akhir,
+         "kelompok": kelompok if kelompok in KELOMPOK else "umum", "kel": kel,
+         "karakter": karakter, "k": k, "vol": vol, "bobot_tek": bobot_tek, "gaya": gaya,
          "rekom": label(akhir) if likuid else LABEL[4],
          "posisi": int(m["suara"] > 0), "harga": harga, "rasio": rasio, "akumulasi": akumulasi,
          "nilai_harian": nilai_harian, "likuid": likuid,
          "macd": info_macd(df["Close"]), "pakai_macd": round(akhir) > MACD_MIN_SKOR}
-    d.update(bikin_rencana(df, harga, a))
+    d.update(bikin_rencana(df, harga, a, k))
     # Skor bagus tapi ujian gabungan GAGAL = sinyalnya gak bisa dipercaya, jangan dikasih label "Layak beli".
     if d["rekom"] == LABEL[0] and m["tingkat"] == "gagal":
         d["rekom"] = LABEL[1]
@@ -486,7 +618,7 @@ def blok_detail(d, ihsg):
     if d["asal_target"] == "supply":
         asal_target = "batas bawah area supply, " + kekuatan(d["supply"])
     elif d["asal_target"] == "dibatasi":
-        asal_target = (f"dibatasi {TARGET_MAKS_ATR}x gerak harian, karena area supply terdekat masih jauh "
+        asal_target = (f"dibatasi {d['k']['target_maks']:g}x gerak harian, karena area supply terdekat masih jauh "
                        f"(mulai {rp(bulatkan(d['supply']['bawah']))})")
     else:
         asal_target = "rumus ATR, karena gak ada area supply di atas harga"
@@ -495,12 +627,21 @@ def blok_detail(d, ihsg):
     wadah_macd = f"<div id='m-{d['kode']}'></div>" if d["pakai_macd"] else ""
     baris_macd = "<li>" + teks_macd_panjang(d["macd"]) + "</li>" if d["pakai_macd"] else ""
     strategi = tabel_strategi(m)
+    kel, k = d["kel"], d["k"]
+    teks_gaya = {"balik": "beli pas turun", "tren": "ikut tren"}
+    tambahan = " + ".join(teks_gaya[g] for g in d["gaya"])
+    teks_tambahan = f" Strategi tambahan: {tambahan}." if tambahan else ""
+    baris_kelompok = (f"<p class='info'>Kelompok <b>{e(kel['nama'])}</b> · karakter <b>{k['nama']}</b> "
+                      f"(naik-turun sekitar {d['vol'] * 100:.0f}% setahun) · bobot teknikal {d['bobot_tek'] * 100:.0f}% : "
+                      f"fundamental {(1 - d['bobot_tek']) * 100:.0f}%. {e(kel['catatan'])}{teks_tambahan} "
+                      f"Stop loss cadangan {k['stop_atr']:g}x gerak harian, target paling jauh {k['target_maks']:g}x.</p>")
     return f"""<details class="blok" id="{d['kode']}">
 <summary><b>{d['kode']}</b> {e(f['nama'])} · {d['rekom']} · skor {d['akhir']:.0f}</summary>
 <div id="g-{d['kode']}"></div>
 {wadah_macd}
 <button class="tv" type="button" data-kode="{d['kode']}">Tampilkan grafik TradingView</button><div></div>
 <p class="info">Sektor: {e(f['sektor'])} · <a href="https://www.tradingview.com/chart/?symbol=IDX:{d['kode']}" target="_blank" rel="noopener">Buka di TradingView ↗</a> · <a href="https://stockbit.com/symbol/{d['kode']}" target="_blank" rel="noopener">Buka di Stockbit ↗</a></p>
+{baris_kelompok}
 <p><b>Rencana transaksi</b></p>
 <ul>
 <li>Harga sekarang {rp(harga)} · <b>{TEKS_AREA[d['posisi_area']]}</b></li>
@@ -550,6 +691,7 @@ th,td{padding:6px 10px;border-bottom:1px solid #e5e5e5;text-align:right;white-sp
 th{background:#f0f0f0} th:first-child,td:first-child{text-align:left}
 #tabel-peringkat th:nth-child(4),#tabel-peringkat td:nth-child(4),#tabel-peringkat th:nth-child(5),#tabel-peringkat td:nth-child(5),
 #tabel-peringkat th:nth-child(6),#tabel-peringkat td:nth-child(6),#tabel-peringkat th:nth-child(13),#tabel-peringkat td:nth-child(13),
+#tabel-peringkat th:nth-child(14),#tabel-peringkat td:nth-child(14),
 #tabel-peringkat th:last-child,#tabel-peringkat td:last-child{text-align:left}
 #tabel-peringkat th{cursor:pointer;user-select:none}
 #tabel-peringkat.ringkas .ekstra{display:none}
@@ -631,6 +773,7 @@ function saring(){
   var cari=ambilNilai('f-cari').toUpperCase().split(/[ ,]+/).filter(function(k){return k;});
   var rekom=ambilNilai('f-rekom'), sinyal=ambilNilai('f-sinyal'), sektor=ambilNilai('f-sektor');
   var macd=ambilNilai('f-macd'), area=ambilNilai('f-area');
+  var kelompok=ambilNilai('f-kelompok'), karakter=ambilNilai('f-karakter');
   var skor=parseFloat(ambilNilai('f-skor'))||0;
   var pot=parseFloat(ambilNilai('f-potensi').replace(',','.'))||0;
   var lulus=document.getElementById('f-lulus').checked, kebeli=document.getElementById('f-lot').checked;
@@ -643,6 +786,7 @@ function saring(){
     var ok=(cari.length===0||cari.some(function(k){return d.kode.indexOf(k)>=0;}))
       &&(!rekom||d.rekom===rekom)&&(!sinyal||d.sinyal===sinyal)&&(!sektor||d.sektor===sektor)&&okMacd
       &&(!area||d.area===area)&&(!rrOk||parseFloat(d.rr)>=RR_MIN_NILAI)
+      &&(!kelompok||d.kelompok===kelompok)&&(!karakter||d.karakter===karakter)
       &&parseFloat(d.skor)>=skor&&parseFloat(d.potensi)>=pot&&(!lulus||d.lulus==='1')&&(!kebeli||lot>=1);
     tr.style.display=ok?'':'none'; tampil[d.kode]=ok; if(ok){n++;}
   });
@@ -650,9 +794,9 @@ function saring(){
   document.getElementById('f-jumlah').textContent='Menampilkan '+n+' dari '+semua+' saham';
 }
 ['f-cari','f-skor','f-potensi'].forEach(function(id){document.getElementById(id).addEventListener('input',saring);});
-['f-rekom','f-sinyal','f-sektor','f-macd','f-area','f-lulus','f-lot','f-rr'].forEach(function(id){document.getElementById(id).addEventListener('change',saring);});
+['f-rekom','f-sinyal','f-sektor','f-macd','f-area','f-kelompok','f-karakter','f-lulus','f-lot','f-rr'].forEach(function(id){document.getElementById(id).addEventListener('change',saring);});
 document.getElementById('f-reset').addEventListener('click',function(){
-  ['f-cari','f-rekom','f-sinyal','f-sektor','f-macd','f-area'].forEach(function(id){document.getElementById(id).value='';});
+  ['f-cari','f-rekom','f-sinyal','f-sektor','f-macd','f-area','f-kelompok','f-karakter'].forEach(function(id){document.getElementById(id).value='';});
   document.getElementById('f-skor').value='0'; document.getElementById('f-potensi').value='0';
   ['f-lulus','f-lot','f-rr'].forEach(function(id){document.getElementById(id).checked=false;});
   saring();
@@ -661,7 +805,7 @@ document.getElementById('f-reset').addEventListener('click',function(){
 // ----- kolom ringkas / lengkap -----
 document.getElementById('tombol-kolom').addEventListener('click',function(){
   var r=document.getElementById('tabel-peringkat').classList.toggle('ringkas');
-  this.textContent=r?'➕ Tampilkan kolom lengkap (volume, MACD, sektor)':'➖ Ringkas kolom';
+  this.textContent=r?'➕ Tampilkan kolom lengkap (volume, MACD, sektor, kelompok)':'➖ Ringkas kolom';
 });
 
 // ----- urutkan dengan klik judul kolom -----
@@ -711,6 +855,9 @@ def bikin_filter(hasil):
     pilihan_rekom = "".join(f"<option value='{e(x)}'>{e(x)}</option>" for x in LABEL)
     sektor = sorted({d["f"]["sektor"] for d in hasil})
     pilihan_sektor = "".join(f"<option value='{e(x)}'>{e(x)}</option>" for x in sektor)
+    ada = {d["kelompok"] for d in hasil}
+    pilihan_kelompok = "".join(f"<option value='{x}'>{e(v['nama'])}</option>" for x, v in KELOMPOK.items() if x in ada)
+    pilihan_karakter = "".join(f"<option value='{x}'>{v['nama']}</option>" for x, v in KARAKTER.items())
     return ("<div class='filter'>"
             "<input id='f-cari' type='text' placeholder='Cari kode, misal BREN, CUAN'>"
             f"<select id='f-rekom'><option value=''>Semua rekomendasi</option>{pilihan_rekom}</select>"
@@ -722,6 +869,8 @@ def bikin_filter(hasil):
             "<option value='baru-naik'>MACD baru naik</option><option value='turun'>MACD turun</option>"
             "<option value='baru-turun'>MACD baru turun</option></select>"
             f"<select id='f-sektor'><option value=''>Semua sektor</option>{pilihan_sektor}</select>"
+            f"<select id='f-kelompok'><option value=''>Semua kelompok</option>{pilihan_kelompok}</select>"
+            f"<select id='f-karakter'><option value=''>Semua karakter</option>{pilihan_karakter}</select>"
             "<label>Skor minimal <input id='f-skor' type='text' inputmode='numeric' value='0'></label>"
             "<label>Potensi minimal % <input id='f-potensi' type='text' inputmode='decimal' value='0'></label>"
             "<label><input type='checkbox' id='f-lulus'> Cuma yang lulus ujian</label>"
@@ -795,9 +944,10 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
     b.append(bikin_filter(hasil))
     b.append(f"<p class='info'>Klik judul kolom buat ngurutin. U:R = untung banding rugi. Potensi = % kenaikan dari harga masuk (batas atas area beli, atau harga sekarang kalau sudah di bawahnya) ke target. Ujian = strategi gabungan dites di 30% data terakhir: LULUS kalau untung dan Sharpe positif, LULUS TIPIS kalau hasilnya kurang dari separuh beli-diamkan, GAGAL kalau rugi atau Sharpe tidak positif. Sinyal = arah suara gabungan dan berapa strategi yang lagi beli. "
              f"Kolom MACD cuma keisi buat saham dengan skor di atas {MACD_MIN_SKOR}.</p>")
-    b.append("<div class='geser'><button id='tombol-kolom' type='button'>➕ Tampilkan kolom lengkap (volume, MACD, sektor)</button><table id='tabel-peringkat' class='ringkas'><tr><th>Kode</th><th>Harga</th><th>Skor</th>"
+    b.append("<div class='geser'><button id='tombol-kolom' type='button'>➕ Tampilkan kolom lengkap (volume, MACD, sektor, kelompok)</button><table id='tabel-peringkat' class='ringkas'><tr><th>Kode</th><th>Harga</th><th>Skor</th>"
              "<th>Rekomendasi</th><th>Sinyal</th><th>Area beli</th><th>Stop loss</th><th>Target</th><th>Potensi</th><th>U:R</th>"
-             "<th>Maks lot</th><th class='ekstra'>Volume</th><th class='ekstra'>MACD</th><th class='ekstra'>Sektor</th></tr>")
+             "<th>Maks lot</th><th class='ekstra'>Volume</th><th class='ekstra'>MACD</th><th class='ekstra'>Sektor</th>"
+             "<th class='ekstra'>Kelompok</th></tr>")
     ikon_area = {"di": "✅ ", "dekat": "🟡 ", "jauh": "⏳ ", "": ""}
     for d in hasil:
         sinyal = "Beli" if d["posisi"] == 1 else "Jual"
@@ -807,14 +957,16 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
         teks_macd = TEKS_MACD[kode_macd] if kode_macd else "-"
         b.append(f"<tr class='baris' data-kode='{d['kode']}' data-skor='{d['akhir']:.0f}' data-rekom='{e(d['rekom'])}' "
                  f"data-sinyal='{sinyal}' data-lulus='{lulus}' data-sektor='{sektor}' data-macd='{kode_macd}' "
-                 f"data-area='{d['posisi_area']}' data-rr='{d['rr']:.2f}' data-potensi='{d['potensi'] * 100:.2f}'>"
+                 f"data-area='{d['posisi_area']}' data-rr='{d['rr']:.2f}' data-potensi='{d['potensi'] * 100:.2f}' "
+                 f"data-kelompok='{d['kelompok']}' data-karakter='{d['karakter']}'>"
                  f"<td><a href='#{d['kode']}'><b>{d['kode']}</b></a></td><td>{angka(d['harga'])}</td>"
                  f"<td>{d['akhir']:.0f}</td><td>{d['rekom']}</td>"
                  f"<td title='{d['m']['jumlah_beli']} dari {d['m']['jumlah']} strategi lagi beli. Sinyal akhir ditentukan suara berbobot.'>{sinyal} <small>{d['m']['jumlah_beli']}/{d['m']['jumlah']}</small></td>"
                  f"<td>{ikon_area[d['posisi_area']]}{teks_area_beli(d)}</td>"
                  f"<td>{angka(d['stop'])}</td><td>{angka(d['target'])}</td><td data-v='{d['potensi'] * 100:.2f}'>+{d['potensi'] * 100:.1f}%</td><td>{d['rr']:.1f}</td>"
                  f"<td {data_lot(d)}>{d['lot']}</td><td class='ekstra'>{d['rasio']:.1f}x</td>"
-                 f"<td class='ekstra'>{teks_macd}</td><td class='ekstra'>{sektor}</td></tr>")
+                 f"<td class='ekstra'>{teks_macd}</td><td class='ekstra'>{sektor}</td>"
+                 f"<td class='ekstra'>{e(d['kel']['nama'])} · {d['k']['nama']}</td></tr>")
     b.append("</table></div>")
 
     # --- Detail ---
@@ -840,12 +992,12 @@ def utama():
         except Exception:
             pass
 
-    daftar_kode = baca_daftar()
+    daftar_kode, kelompok = baca_daftar()
     ihsg = cek_ihsg()
     hasil, gagal = [], []
     for kode in daftar_kode:
-        print("Analisa", kode)
-        d = proses(kode, ihsg)
+        print("Analisa", kode, f"[{kelompok[kode]}]")
+        d = proses(kode, ihsg, kelompok[kode])
         if d is None:
             gagal.append(kode)
         else:
@@ -874,7 +1026,8 @@ def utama():
         fh.write(bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data))
     sekarang = {d["kode"]: {"rekom": d["rekom"], "posisi": d["posisi"], "skor": round(d["akhir"]),
                             "stop": d["stop"], "target": d["target"],
-                            "masuk": d["masuk"] if d["demand"] else None, "area": d["posisi_area"]}
+                            "masuk": d["masuk"] if d["demand"] else None, "area": d["posisi_area"],
+                            "kelompok": d["kelompok"], "karakter": d["karakter"]}
                 for d in hasil}
     with open("docs/data.json", "w", encoding="utf-8") as fh:
         json.dump({"tanggal": tanggal_data, "saham": sekarang,
