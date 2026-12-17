@@ -145,6 +145,39 @@ th:first-child,td:first-child,th.kiri,td.kiri{text-align:left} th{background:#f0
 a{color:#0b5cad;text-decoration:none} footer{margin-top:32px;color:#777;font-size:.8rem}
 """
 
+def rencana_sinyal(r):
+    """Untung banding rugi dan jarak target (%) saat sinyal keluar."""
+    masuk = r.get("masuk") or r.get("harga_sinyal")
+    if not masuk or masuk <= r["stop"]:
+        return None
+    return (r["target"] - masuk) / (masuk - r["stop"]), r["target"] / masuk - 1
+
+def bagian_rencana(rekam):
+    """Rata-rata U:R dan jarak target saat sinyal, per bulan sinyal. Buat ngecek target yang kelewat mepet."""
+    per_bulan = {}
+    for r in rekam:
+        if r["status"] == "batal" or r["rekom"] == KURANG_LIKUID:
+            continue
+        x = rencana_sinyal(r)
+        if x:
+            per_bulan.setdefault(r["tgl_sinyal"][:7], []).append(x)
+    b = ["<h2>Rencana transaksi saat sinyal</h2>",
+         "<p class='info'>Untung banding rugi (U:R) dan jarak target dari harga masuk saat sinyal keluar. "
+         f"Target di bawah biaya bolak-balik ({BIAYA * 100:.1f}%) praktis cuma impas.</p>"]
+    if not per_bulan:
+        b.append("<p class='info'>Belum ada catatan.</p>")
+        return "".join(b)
+    b.append("<div class='geser'><table><tr><th>Bulan sinyal</th><th>Catatan</th><th>Rata-rata U:R</th>"
+             "<th>U:R di bawah 1</th><th>Rata-rata jarak target</th><th>Target di bawah biaya</th></tr>")
+    for bulan in sorted(per_bulan, reverse=True):
+        xs = per_bulan[bulan]
+        n = len(xs)
+        b.append(f"<tr><td>{datetime.strptime(bulan, '%Y-%m'):%b %Y}</td><td>{n}</td>"
+                 f"<td>{np.mean([u for u, _ in xs]):.2f}</td><td>{sum(u < 1 for u, _ in xs) / n * 100:.0f}%</td>"
+                 f"<td>{pct(float(np.mean([t for _, t in xs])))}</td><td>{sum(t < BIAYA for _, t in xs) / n * 100:.0f}%</td></tr>")
+    b.append("</table></div>")
+    return "".join(b)
+
 def bikin_halaman(rekam):
     wib = datetime.now(timezone(timedelta(hours=7)))
     selesai = [r for r in rekam if r["status"] in SELESAI]
@@ -178,6 +211,8 @@ def bikin_halaman(rekam):
         b.append(baris_ringkas(nama, [r for r in selesai if bawah <= r["skor"] < atas],
                                sum(1 for r in batal if bawah <= r["skor"] < atas)))
     b.append("</table></div>")
+
+    b.append(bagian_rencana(rekam))
 
     for kunci, judul, urutan in (("kelompok", "Hasil per kelompok saham", URUTAN_KELOMPOK),
                                  ("karakter", "Hasil per karakter harga", URUTAN_KARAKTER)):
