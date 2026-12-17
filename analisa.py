@@ -15,7 +15,8 @@ AREA_JENDELA = 5     # titik balik = harga terendah/tertinggi dalam 5 hari sebel
 AREA_MIN_SENTUH = 2  # area yang disentuh kurang dari ini ditandai lemah
 AREA_BUFFER = 0.5    # stop loss ditaruh 0,5x gerak harian di bawah area demand
 TARGET_MAKS_ATR = 6  # target paling jauh 6x gerak harian dari harga masuk
-RR_MIN = 1.5         # untung banding rugi di bawah ini dianggap kurang layak
+RR_MIN = 1.5         # untung banding rugi di bawah ini dianggap kurang layak, dan gak boleh dapat label "Layak beli"
+TARGET_MIN_ATR = 1   # target minimal sekian x gerak harian di atas harga masuk (area supply yang lebih dekat dilewati)
 PBV_MAKS = 50        # PBV di atas ini dianggap data rusak (biasanya laporan dalam dolar)
 GRAFIK_HARI = 250    # berapa hari bursa yang disimpan buat grafik
 BIAYA = 0.002        # perkiraan fee + selisih harga tiap transaksi (0,2%)
@@ -300,17 +301,25 @@ def bikin_rencana(df, harga, a, k=None):
     if stop >= masuk:
         stop = bulatkan(masuk - k["stop_atr"] * a)
 
+    # Target = area supply pertama yang cukup jauh. Area yang nempel di atas harga masuk dilewati
+    # (dicatat sebagai "hambatan"), biar target gak cuma beberapa tick dan untung banding rugi gak jeblok.
+    jarak_min = max(a * TARGET_MIN_ATR, RR_MIN * (masuk - stop))
+    calon_t = [z for z in calon_s if z["bawah"] >= masuk + jarak_min]
+    supply_target = min(calon_t, key=lambda z: z["bawah"]) if calon_t else None
+    hambatan = supply if supply is not None and supply is not supply_target else None
+
     batas_target = masuk + k["target_maks"] * a
-    if supply and supply["bawah"] <= batas_target:
-        target, asal = bulatkan(supply["bawah"]), "supply"
-    elif supply:
+    if supply_target and supply_target["bawah"] <= batas_target:
+        target, asal = bulatkan(supply_target["bawah"]), "supply"
+    elif supply_target:
         target, asal = bulatkan(batas_target), "dibatasi"
     else:
-        target, asal = bulatkan(masuk + k["target_atr"] * a), "atr"
+        target, asal = bulatkan(min(masuk + max(k["target_atr"] * a, jarak_min), batas_target)), "atr"
     if target <= masuk:
         target = bulatkan(masuk) + fraksi(masuk)
     rr = (target - masuk) / (masuk - stop) if masuk > stop else 0.0
-    return {"demand": demand, "supply": supply, "beli_bawah": beli_bawah, "beli_atas": beli_atas,
+    return {"demand": demand, "supply": supply, "supply_target": supply_target, "hambatan": hambatan,
+            "beli_bawah": beli_bawah, "beli_atas": beli_atas,
             "masuk": float(masuk), "stop": stop, "target": target, "asal_target": asal,
             "rr": float(max(rr, 0)), "posisi_area": posisi,
             "potensi": float(max((target - masuk) / masuk, 0))}
@@ -487,6 +496,10 @@ def proses(kode, ihsg, kelompok="umum"):
     # Skor bagus tapi ujian gabungan GAGAL = sinyalnya gak bisa dipercaya, jangan dikasih label "Layak beli".
     if d["rekom"] == LABEL[0] and m["tingkat"] == "gagal":
         d["rekom"] = LABEL[1]
+    # Untung banding rugi di bawah RR_MIN = rencana transaksinya gak sepadan, jangan dikasih label "Layak beli".
+    d["turun_rr"] = d["rekom"] == LABEL[0] and d["rr"] < RR_MIN
+    if d["turun_rr"]:
+        d["rekom"] = LABEL[1]
     d["lot"] = hitung_lot(d["masuk"], d["stop"])
     return d
 
@@ -615,14 +628,23 @@ def blok_detail(d, ihsg):
     else:
         baris_beli = "Area demand gak ketemu di bawah harga sekarang, jadi rencana dihitung dari harga sekarang pakai rumus ATR"
         asal_stop = "rumus ATR"
+    st = d["supply_target"]
     if d["asal_target"] == "supply":
-        asal_target = "batas bawah area supply, " + kekuatan(d["supply"])
+        asal_target = "batas bawah area supply, " + kekuatan(st)
     elif d["asal_target"] == "dibatasi":
-        asal_target = (f"dibatasi {d['k']['target_maks']:g}x gerak harian, karena area supply terdekat masih jauh "
-                       f"(mulai {rp(bulatkan(d['supply']['bawah']))})")
+        asal_target = (f"dibatasi {d['k']['target_maks']:g}x gerak harian, karena area supply berikutnya masih jauh "
+                       f"(mulai {rp(bulatkan(st['bawah']))})")
     else:
-        asal_target = "rumus ATR, karena gak ada area supply di atas harga"
+        asal_target = "rumus ATR, karena gak ada area supply yang cukup jauh di atas harga"
+    baris_hambatan = ""
+    if d["hambatan"]:
+        h = d["hambatan"]
+        baris_hambatan = (f"<li>⚠️ Hambatan terdekat {rp(bulatkan(h['bawah']))} sampai {rp(bulatkan(h['atas']))} "
+                          f"({(h['bawah'] / masuk - 1) * 100:+.1f}%), {kekuatan(h)}. Terlalu dekat buat dijadiin target, "
+                          f"tapi harga bisa ketahan di sini.</li>")
     layak = "layak" if d["rr"] >= RR_MIN else f"kurang layak, di bawah {RR_MIN:g}"
+    if d.get("turun_rr"):
+        layak += ", jadi labelnya diturunin dari Layak beli"
     atribut = data_lot(d)
     wadah_macd = f"<div id='m-{d['kode']}'></div>" if d["pakai_macd"] else ""
     baris_macd = "<li>" + teks_macd_panjang(d["macd"]) + "</li>" if d["pakai_macd"] else ""
@@ -648,6 +670,7 @@ def blok_detail(d, ihsg):
 <li>{baris_beli}</li>
 <li>Stop loss <b>{rp(stop)}</b> ({stop_pct:+.1f}% dari harga masuk acuan {rp(masuk)}), {asal_stop}</li>
 <li>Target <b>{rp(target)}</b> ({target_pct:+.1f}%), {asal_target}</li>
+{baris_hambatan}
 <li>Untung banding rugi: <b>{d['rr']:.1f} banding 1</b> ({layak})</li>
 <li>Maksimal beli: <span data-mode='panjang' {atribut}>{d['lot']} lot</span></li>
 </ul>
@@ -908,13 +931,16 @@ def bikin_halaman(hasil, perubahan, tgl_pembanding, ihsg, gagal, tanggal_data):
     b.append("<h2>Top saham layak beli</h2>")
     top = [d for d in hasil if d["rekom"] == LABEL[0]][:JUMLAH_TOP]
     if top:
-        b.append(f"<p class='info'>Kartu bergaris oranye = skornya bagus tapi untung banding ruginya di bawah {RR_MIN:g}.</p>")
+        b.append(f"<p class='info'>Layak beli = skor minimal 70, ujian gabungan gak GAGAL, dan untung banding rugi minimal {RR_MIN:g}. "
+                 "Tanda ⚠️ = ada hambatan (area supply) di antara harga masuk dan target.</p>")
         b.append("<div class='kartu-wrap'>")
         for d in top:
-            lemah = d["rr"] < RR_MIN
+            lemah = d["rr"] < RR_MIN or d["hambatan"] is not None
             macd_kartu = "<br>MACD " + TEKS_MACD[d["macd"]["status"]] if d["pakai_macd"] else ""
             beli = f"Area beli Rp {teks_area_beli(d)}<br>" if d["demand"] else ""
-            tanda = "⚠️ " if lemah else ""
+            tanda = ""
+            if d["hambatan"] is not None:
+                tanda = f"⚠️ Hambatan di {rp(bulatkan(d['hambatan']['bawah']))}<br>"
             b.append(f"<div class='kartu{' lemah' if lemah else ''}'><span class='skor'>{d['akhir']:.0f}</span>"
                      f"<div class='kode'><a href='#{d['kode']}'>{d['kode']}</a></div>"
                      f"<small>{e(d['f']['nama'])}</small><br>"
