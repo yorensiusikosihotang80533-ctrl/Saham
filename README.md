@@ -26,3 +26,12 @@ Semua angkanya ada di bagian `KELOMPOK` dan `KARAKTER` di atas `analisa.py`, bol
 Saham baru yang gak ditaruh di bawah kelompok mana pun otomatis pakai rumus "umum".
 
 Bukan saran investasi.
+
+## Catatan valuasi (Murah / Wajar / Mahal)
+
+Tiap saham dapat catatan valuasi. Ini **catatan aja, gak ngubah skor atau rekomendasi**.
+
+- PER (atau P/S kalau labanya belum positif) dan PBV dibanding median saham satu kelompok di `saham.txt`. Di bawah 0,75x = murah, di atas 1,33x = mahal.
+- Target rata-rata analis dari Yahoo (minimal 3 analis) dibanding rata-rata semua saham di daftar, karena target analis sering telat ngikutin harga. Target lebih dari +100% dianggap basi.
+- Saham yang laporan keuangannya bukan dalam rupiah: P/S dan PBV gak dipakai.
+- Rekam jejak punya tabel "Hasil per catatan valuasi" buat ngecek catatan ini beneran berguna atau gak.
