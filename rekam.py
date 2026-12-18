@@ -20,6 +20,9 @@ NAMA_STATUS = {"target": "🎯 Kena target", "stop": "🛑 Kena stop loss", "wak
                "berjalan": "Berjalan", "menunggu": "Menunggu masuk", "batal": "Batal, gak nyentuh area beli"}
 URUTAN_KELOMPOK = ["bank", "komoditas", "konsumer", "properti", "infra", "siklikal", "teknologi", "konglo", "umum"]
 URUTAN_KARAKTER = ["stabil", "normal", "volatil"]
+URUTAN_VALUASI = ["murah", "wajar", "mahal", "campur", ""]
+NAMA_VALUASI = {"murah": "🟢 Murah", "wajar": "⚪ Wajar", "mahal": "🔴 Mahal", "campur": "🟡 Campur",
+                "": "➖ Belum bisa dinilai"}
 SELESAI = ("target", "stop", "waktu")
 TERBUKA = ("menunggu", "berjalan")
 
@@ -230,6 +233,19 @@ def bikin_halaman(rekam):
                                    sum(1 for r in batal if r.get(kunci) == x)))
         b.append("</table></div>")
 
+    ada = [r for r in selesai + batal if r.get("valuasi") is not None]
+    b.append("<h2>Hasil per catatan valuasi</h2>")
+    if not ada:
+        b.append("<p class='info'>Belum ada catatan yang selesai atau batal. Valuasi mulai dicatat sejak fitur catatan valuasi dipakai.</p>")
+    else:
+        b.append("<p class='info'>Buat ngecek apakah saham yang dicatat Murah beneran hasilnya lebih bagus dari yang Mahal. "
+                 "Kalau iya dan catatannya udah cukup, valuasi bisa dipertimbangkan masuk skor.</p>")
+        b.append("<div class='geser'><table>" + KEPALA_RINGKAS.format("Valuasi"))
+        for x in URUTAN_VALUASI:
+            b.append(baris_ringkas(NAMA_VALUASI[x], [r for r in selesai if r.get("valuasi") == x],
+                                   sum(1 for r in batal if r.get("valuasi") == x)))
+        b.append("</table></div>")
+
     b.append("<h2>Masih berjalan</h2>")
     if jalan:
         b.append("<div class='geser'><table><tr><th>Kode</th><th class='kiri'>Rekomendasi awal</th><th>Skor</th><th>Masuk</th>"
@@ -330,7 +346,7 @@ def utama():
         a = float(atr(sampai).iloc[-1])
         rekam.append({"kode": kode, "tgl_sinyal": teks_sinyal, "rekom": s["rekom"], "skor": int(s["skor"]),
                       "harga_sinyal": c, "masuk": s.get("masuk"), "area": s.get("area", ""),
-                      "kelompok": s.get("kelompok"), "karakter": s.get("karakter"),
+                      "kelompok": s.get("kelompok"), "karakter": s.get("karakter"), "valuasi": s.get("valuasi"),
                       "stop": int(s.get("stop") or bulatkan(c - STOP_ATR * a)),
                       "target": int(s.get("target") or bulatkan(c + TARGET_ATR * a)),
                       "status": "menunggu"})
