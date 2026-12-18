@@ -10,6 +10,7 @@ BIAYA = 0.004      # total fee beli + jual (0,4%)
 STOP_ATR = 2       # cadangan kalau analisa.py gak ngasih stop loss
 TARGET_ATR = 3     # cadangan kalau analisa.py gak ngasih target
 MIN_BERARTI = 30   # jumlah catatan selesai per kelompok sebelum angkanya layak dipercaya
+JARAK_HARI = (5, 10, 20)   # hasil sinyal harian diukur setelah sekian hari bursa
 # =============================================================
 
 KURANG_LIKUID = "⚫ Kurang likuid"
@@ -109,6 +110,79 @@ def perbarui(r, df, ihsg):
     r["hari"] = len(pegang)
     r["hasil_sementara"] = float(pegang["Close"].iloc[-1]) / masuk - 1
 
+# ---------- SINYAL HARIAN ----------
+# Semua saham likuid dicatat tiap hari ke docs/sinyal.json, tanpa aturan kunci. Hasilnya diukur dengan cara sederhana:
+# beli di harga pembukaan besoknya, jual di harga penutupan N hari bursa setelah sinyal, dipotong biaya.
+
+def catat_sinyal(sinyal_harian, data, teks_sinyal):
+    """Ganti semua catatan tanggal ini pakai data.json terbaru (jadi run ulang di hari yang sama gak dobel)."""
+    sinyal_harian[:] = [s for s in sinyal_harian if s["tgl"] != teks_sinyal]
+    for kode, s in data["saham"].items():
+        if s["rekom"] == KURANG_LIKUID:
+            continue
+        sinyal_harian.append({"tgl": teks_sinyal, "kode": kode, "rekom": s["rekom"], "skor": int(s["skor"]),
+                              "kelompok": s.get("kelompok"), "karakter": s.get("karakter"),
+                              "valuasi": s.get("valuasi")})
+    return sum(1 for s in sinyal_harian if s["tgl"] == teks_sinyal)
+
+def ukur_sinyal(s, df, ihsg):
+    """Isi hasil 5/10/20 hari yang datanya udah ada. Hasil yang udah keisi gak dihitung ulang."""
+    if df is None or all(f"h{n}" in s for n in JARAK_HARI):
+        return
+    sesudah = df[df.index > pd.Timestamp(s["tgl"])]
+    if len(sesudah) == 0:
+        return
+    buka = float(sesudah["Open"].iloc[0])
+    if buka <= 0:
+        return
+    for n in JARAK_HARI:
+        if f"h{n}" in s or len(sesudah) < n:
+            continue
+        tgl_n = sesudah.index[n - 1]
+        s[f"h{n}"] = round(float(sesudah["Close"].iloc[n - 1]) / buka - 1 - BIAYA, 5)
+        i = banding_ihsg(ihsg, pd.Timestamp(s["tgl"]), tgl_n)
+        s[f"i{n}"] = None if i is None else round(i, 5)
+
+def baris_sinyal(nama, xs):
+    """Satu baris tabel: jumlah saham-hari & saham unik, rata-rata hasil 5/10/20 hari, dan selisih ke IHSG."""
+    sel = [f"<td>{e(nama)}</td>"]
+    n10 = [s for s in xs if "h10" in s]
+    jumlah = len(n10)
+    sel.append(f"<td>{jumlah if jumlah >= MIN_BERARTI else f'{jumlah} ⚠️'}</td><td>{len({s['kode'] for s in n10})}</td>")
+    for n in JARAK_HARI:
+        ada = [s[f"h{n}"] for s in xs if f"h{n}" in s]
+        sel.append(f"<td>{pct(float(np.mean(ada))) if ada else '-'}</td>")
+    naik = [s["h10"] > 0 for s in n10]
+    sel.append(f"<td>{sum(naik) / len(naik) * 100:.0f}%</td>" if naik else "<td>-</td>")
+    beda = [s["h10"] - s["i10"] for s in n10 if s.get("i10") is not None]
+    sel.append(f"<td><b>{pct(float(np.mean(beda)))}</b></td>" if beda else "<td>-</td>")
+    return "<tr>" + "".join(sel) + "</tr>"
+
+def bagian_sinyal(sinyal_harian):
+    b = ["<h2>Hasil N hari setelah sinyal (semua sinyal harian)</h2>",
+         "<p class='info'>Tiap hari semua saham likuid dicatat, tanpa aturan kunci. Hasil = beli di pembukaan besoknya, "
+         f"jual di penutupan {', '.join(str(n) for n in JARAK_HARI)} hari bursa setelah sinyal, dipotong biaya {BIAYA * 100:.1f}%. "
+         "Saham-hari = jumlah sinyal yang udah lewat 10 hari bursa. Satu saham bisa kecatat berkali-kali di hari berbeda, "
+         "jadi lihat juga kolom saham unik. Selisih = hasil 10 hari dikurangi IHSG di periode yang sama.</p>",
+         "<p class='info'>Yang dicari: urutan Layak beli &gt; Pantau &gt; Tunggu &gt; Hindari di kolom 10 hari dan Selisih. "
+         f"Tanda ⚠️ = belum sampai {MIN_BERARTI} saham-hari. Sinyal di hari-hari berdekatan saling nempel, jadi angkanya "
+         "lebih gampang kebetulan dari kelihatannya.</p>"]
+    if not sinyal_harian:
+        b.append("<p class='info'>Belum ada sinyal.</p>")
+        return "".join(b)
+    tgl = sorted({s["tgl"] for s in sinyal_harian})
+    b.append(f"<p class='info'>{len(sinyal_harian)} sinyal dari {len(tgl)} hari bursa ({tgl_pendek(tgl[0])} sampai {tgl_pendek(tgl[-1])}).</p>")
+    kepala = ("<tr><th>{}</th><th>Saham-hari</th><th>Saham unik</th>" +
+              "".join(f"<th>{n} hari</th>" for n in JARAK_HARI) + "<th>Naik (10 hari)</th><th>Selisih vs IHSG</th></tr>")
+    b.append("<div class='geser'><table>" + kepala.format("Rekomendasi"))
+    for nama in URUTAN_REKOM:
+        b.append(baris_sinyal(nama, [s for s in sinyal_harian if s["rekom"] == nama]))
+    b.append("</table></div><div class='geser'><table>" + kepala.format("Skor"))
+    for bawah, atas, nama in RENTANG_SKOR:
+        b.append(baris_sinyal(nama, [s for s in sinyal_harian if bawah <= s["skor"] < atas]))
+    b.append("</table></div>")
+    return "".join(b)
+
 # ---------- BIKIN HALAMAN ----------
 def e(x):
     return html.escape(str(x))
@@ -181,7 +255,7 @@ def bagian_rencana(rekam):
     b.append("</table></div>")
     return "".join(b)
 
-def bikin_halaman(rekam):
+def bikin_halaman(rekam, sinyal_harian=()):
     wib = datetime.now(timezone(timedelta(hours=7)))
     selesai = [r for r in rekam if r["status"] in SELESAI]
     batal = [r for r in rekam if r["status"] == "batal"]
@@ -200,7 +274,9 @@ def bikin_halaman(rekam):
              f"{MAKS_HARI} hari bursa. Hasil sudah dipotong biaya {BIAYA * 100:.1f}%. "
              f"Tanda ⚠️ berarti catatannya belum sampai {MIN_BERARTI}, jadi angkanya belum bisa dijadiin pegangan.</p>")
 
-    b.append("<h2>Hasil per rekomendasi</h2>")
+    b.append(bagian_sinyal(list(sinyal_harian)))
+
+    b.append("<h2>Hasil per rekomendasi (simulasi transaksi)</h2>")
     b.append("<p class='info'>Yang dicari: makin bagus rekomendasinya, makin tinggi kolom Rata-rata hasil dan Selisih. "
              "Kalau urutannya acak, skornya belum terbukti berguna.</p>")
     b.append("<div class='geser'><table>" + KEPALA_RINGKAS.format("Rekomendasi awal"))
@@ -318,8 +394,18 @@ def utama():
         except Exception:
             rekam = []
 
+    sinyal_harian = []
+    if os.path.exists("docs/sinyal.json"):
+        try:
+            with open("docs/sinyal.json", encoding="utf-8") as fh:
+                sinyal_harian = json.load(fh)
+        except Exception:
+            sinyal_harian = []
+    jumlah_sinyal = catat_sinyal(sinyal_harian, data, teks_sinyal)
+
     terbuka = {r["kode"] for r in rekam if r["status"] in TERBUKA}
-    semua_kode = sorted(set(data["saham"]) | terbuka)
+    belum_diukur = {s["kode"] for s in sinyal_harian if any(f"h{n}" not in s for n in JARAK_HARI)}
+    semua_kode = sorted(set(data["saham"]) | terbuka | belum_diukur)
     ihsg = ambil("^JKSE")
     harga = {}
     for kode in semua_kode:
@@ -329,12 +415,34 @@ def utama():
             harga[kode] = df
         time.sleep(0.3)
 
-    # catat rekomendasi baru
-    baru = 0
+    # perbarui catatan yang masih terbuka dulu, biar catatan yang barusan selesai gak ngunci sinyal hari ini
+    for r in rekam:
+        if r["status"] in TERBUKA and r["kode"] in harga:
+            perbarui(r, harga[r["kode"]], ihsg)
+
+    # catat rekomendasi baru. Satu saham boleh punya beberapa catatan terbuka asal labelnya beda,
+    # jadi sinyal Layak beli tetap kecatat walaupun saham itu masih punya catatan Tunggu yang berjalan.
+    baru, diperbarui = 0, 0
+    terbuka_label = {(r["kode"], r["rekom"]) for r in rekam if r["status"] in TERBUKA and r["tgl_sinyal"] != teks_sinyal}
     for kode, s in data["saham"].items():
-        if kode in terbuka or s["rekom"] == KURANG_LIKUID or kode not in harga:
+        if s["rekom"] == KURANG_LIKUID or kode not in harga:
             continue
-        if any(r["kode"] == kode and r["tgl_sinyal"] == teks_sinyal for r in rekam):
+        lama = next((r for r in rekam if r["kode"] == kode and r["tgl_sinyal"] == teks_sinyal), None)
+        if lama is not None:
+            # workflow dijalanin ulang di tanggal data yang sama: pakai label dan rencana terbaru
+            if lama["status"] == "menunggu":
+                sebelum = (lama["rekom"], lama["skor"], lama.get("masuk"), lama["stop"], lama["target"])
+                lama.update({"rekom": s["rekom"], "skor": int(s["skor"]), "masuk": s.get("masuk"),
+                             "area": s.get("area", ""), "valuasi": s.get("valuasi"),
+                             "kelompok": s.get("kelompok"), "karakter": s.get("karakter")})
+                if s.get("stop"):
+                    lama["stop"] = int(s["stop"])
+                if s.get("target"):
+                    lama["target"] = int(s["target"])
+                if sebelum != (lama["rekom"], lama["skor"], lama.get("masuk"), lama["stop"], lama["target"]):
+                    diperbarui += 1
+            continue
+        if (kode, s["rekom"]) in terbuka_label:
             continue
         df = harga[kode]
         if sinyal not in df.index:
@@ -352,17 +460,18 @@ def utama():
                       "status": "menunggu"})
         baru += 1
 
-    # perbarui catatan yang masih terbuka
-    for r in rekam:
-        if r["status"] in TERBUKA and r["kode"] in harga:
-            perbarui(r, harga[r["kode"]], ihsg)
+    for s in sinyal_harian:
+        ukur_sinyal(s, harga.get(s["kode"]), ihsg)
 
     os.makedirs("docs", exist_ok=True)
     with open("docs/rekam.json", "w", encoding="utf-8") as fh:
         json.dump(rekam, fh, ensure_ascii=False)
+    with open("docs/sinyal.json", "w", encoding="utf-8") as fh:
+        json.dump(sinyal_harian, fh, ensure_ascii=False, separators=(",", ":"))
     with open("docs/rekam.html", "w", encoding="utf-8") as fh:
-        fh.write(bikin_halaman(rekam))
+        fh.write(bikin_halaman(rekam, sinyal_harian))
     pasang_tautan()
-    print("Selesai:", baru, "catatan baru,", len(rekam), "total")
+    print("Selesai:", baru, "catatan baru,", diperbarui, "diperbarui (run ulang),", len(rekam), "total ·",
+          jumlah_sinyal, "sinyal harian hari ini,", len(sinyal_harian), "total")
 
 utama()
